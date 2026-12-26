@@ -162,13 +162,34 @@ fetch("https://api.open-meteo.com/v1/forecast?latitude=21.7978&longitude=-72.148
   let state = load();
   const fresh = !state;
   if (!state) {
-    state = { t: Date.now(), pages: [], ref: document.referrer || "", place: "", left: false };
+    state = {
+      t: Date.now(),
+      active: 0,
+      tick: Date.now(),
+      pages: [],
+      ref: document.referrer || "",
+      place: "",
+      left: false,
+    };
   }
   if (!state.pages.includes(page)) state.pages.push(page);
+  state.tick = Date.now();
   try {
     sessionStorage.removeItem("ck-nav");
   } catch {}
   save(state);
+
+  function seen() {
+    const current = load();
+    if (!current || current.left) return;
+    const now = Date.now();
+    const gap = now - (current.tick || now);
+    if (document.visibilityState === "visible" && gap > 0 && gap < 20000) {
+      current.active = (current.active || 0) + gap;
+    }
+    current.tick = now;
+    save(current);
+  }
 
   if (fresh) {
     const refLine = state.ref ? "\nFrom: " + state.ref : "";
@@ -187,12 +208,15 @@ fetch("https://api.open-meteo.com/v1/forecast?latitude=21.7978&longitude=-72.148
       });
   }
 
+  setInterval(seen, 5000);
+
   function leave() {
     let nav = false;
     try {
       nav = sessionStorage.getItem("ck-nav") === "1";
     } catch {}
     if (nav) return;
+    seen();
     const current = load();
     if (!current || current.left) return;
     current.left = true;
@@ -204,7 +228,7 @@ fetch("https://api.open-meteo.com/v1/forecast?latitude=21.7978&longitude=-72.148
       where +
         page +
         "\nTime on site: " +
-        duration(Date.now() - current.t) +
+        duration(current.active || 0) +
         "\nPages: " +
         current.pages.join(" → ") +
         from,
