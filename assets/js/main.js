@@ -120,7 +120,6 @@ fetch("https://api.open-meteo.com/v1/forecast?latitude=21.7978&longitude=-72.148
   .catch(() => {});
 
 (function () {
-  const TOPIC = "https://ntfy.sh/kiteview";
   const KEY = "ck-visit";
   if (/bot|crawl|spider|headless|preview/i.test(navigator.userAgent || "")) return;
 
@@ -140,15 +139,11 @@ fetch("https://api.open-meteo.com/v1/forecast?latitude=21.7978&longitude=-72.148
     } catch {}
   }
   function post(title, body, tags) {
-    fetch(TOPIC, {
+    fetch("/api/visit", {
       method: "POST",
       keepalive: true,
-      headers: {
-        Title: title,
-        Tags: tags,
-        Click: "https://caicoskite.com" + (page === "/" ? "/" : page),
-      },
-      body,
+      headers: { "Content-Type": "text/plain;charset=UTF-8" },
+      body: JSON.stringify({ title, message: body, tags }),
     }).catch(() => {});
   }
   function duration(ms) {
@@ -193,18 +188,27 @@ fetch("https://api.open-meteo.com/v1/forecast?latitude=21.7978&longitude=-72.148
 
   if (fresh) {
     const refLine = state.ref ? "\nFrom: " + state.ref : "";
+    const announce = (place) => {
+      const current = load() || state;
+      if (current.announced) return;
+      current.announced = true;
+      if (place) current.place = place;
+      save(current);
+      const where = place ? place + "\n" : "";
+      post("New visitor", where + page + "\nPages: " + page + refLine, "globe_with_meridians");
+    };
+    const timer = setTimeout(() => announce(""), 1500);
     fetch("https://ipwho.is/")
       .then((r) => r.json())
       .then((g) => {
+        clearTimeout(timer);
         if (!g || g.success === false) throw new Error("geo");
         const place = [g.city, g.region, g.country].filter(Boolean).join(", ");
-        const current = load() || state;
-        current.place = place;
-        save(current);
-        post("New visitor", place + "\n" + page + "\nPages: " + page + refLine, "globe_with_meridians");
+        announce(place);
       })
       .catch(() => {
-        post("New visitor", page + "\nPages: " + page + refLine, "globe_with_meridians");
+        clearTimeout(timer);
+        announce("");
       });
   }
 
